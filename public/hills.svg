@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 330" preserveAspectRatio="none">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#b9ded7"/><stop offset=".63" stop-color="#faf3cc"/></linearGradient>
+<linearGradient id="fade"><stop stop-color="#e2f2e6"/><stop offset=".27" stop-color="#e2f2e6"/><stop offset=".56" stop-color="#e2f2e6" stop-opacity="0"/></linearGradient>
+<filter id="grain"><feTurbulence baseFrequency=".58" numOctaves="3" stitchTiles="stitch"/></filter>
+<path id="pine" d="M0 0l-7 24 3-2-7 19 5-3-10 23 13-4v12h6V57l14 4L6 38l6 3-8-20 3 3Z"/>
+<g id="forest"><use href="#pine" transform="translate(0 25) scale(.6)"/><use href="#pine" x="16"/><use href="#pine" transform="translate(32 15) scale(.8)"/><use href="#pine" transform="translate(49 35) scale(.5)"/></g></defs>
+<path fill="url(#sky)" d="M0 0h1000v330H0z"/>
+<circle cx="724" cy="108" r="57" fill="#ffda83"/>
+<g fill="#fffbea" opacity=".85"><path d="M821 68q10-8 34-7 16-25 44-10 26-1 35 11l38 6zM472 110q16-9 44-8 22-28 50-10 24-4 37 10l48 8z"/></g>
+<path fill="#a4cbb7" d="M200 232L505 147l48 12 69-37 82 41 79-34 59 26 117-57 41 11v221H200Z"/>
+<path fill="#75af98" d="M290 193L443 148Q540 142 640 210L823 149Q874 126 908 151L1000 184V330H290Z"/>
+<path fill="#418e7c" d="M489 233Q540 196 650 188C734 178 807 89 857 110Q914 138 1000 167V330H489Z"/>
+<path fill="#87b96e" d="M318 205Q408 175 556 218T820 204L1000 176V330H318Z"/>
+<path fill="#b8d77f" d="M425 330C550 218 758 246 805 165Q826 127 843 107Q808 110 749 168C688 220 541 176 425 330"/>
+<path fill="#559e69" d="M510 330Q654 253 792 230T1000 154V330Z"/>
+<path fill="#ffe7aa" d="M842 107C766 147 848 165 731 201S834 230 755 264Q660 293 636 330H536Q616 288 720 260C816 234 601 237 724 198S751 151 842 107"/>
+<path stroke="#174f45" stroke-width="4" d="M841 108V48"/><path fill="#ef7547" d="M843 49c17-9 25 11 48 4-13 20-34 3-48 16Z"/>
+<g fill="#206b58"><use href="#forest" x="920" y="152"/><use href="#forest" x="874" y="179"/><path d="M700 330Q860 212 1000 184V330Z"/></g>
+<g fill="#114e43"><use href="#forest" transform="translate(902 148) scale(1.9)"/><use href="#forest" transform="translate(815 219) scale(1.2)"/><path d="M706 330Q903 257 1000 215V330ZM270 330V202Q442 237 564 330Z"/><use href="#forest" x="433" y="231"/><use href="#forest" transform="translate(381 184) scale(1.4)"/></g>
+<path d="M606 62q7-4 14 3 3-9 13-9m13-12q6-2 10 3 2-6 9-6m-91 40q6-2 10 3 3-6 9-6" stroke="#225c48" fill="none" stroke-width="2"/>
+<path fill="url(#fade)" d="M0 0h1000v330H0z"/><path filter="url(#grain)" opacity=".13" d="M0 0h1000v330H0z"/>
+</svg>
