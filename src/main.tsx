@@ -29,7 +29,6 @@ import {
   sum,
   speed,
   rate,
-  self,
   level,
   type Entry,
   type Item,
@@ -59,7 +58,7 @@ const read = (): State => {
 const icons = [Gauge, BookOpenText, WholeWord, Blocks, MessageCircle, Mic];
 const tabs = ["홈", "훈련실", "성장 리포트", "설정"];
 const pct = (x: Entry[]) => (rate(x) === null ? "—" : rate(x) + "%");
-const obj = (x: Entry[]) => x.filter((e) => !self(e) && !e.practice);
+const obj = (x: Entry[]) => x.filter((e) => e.a < 3 && !e.practice);
 const by = (x: Entry[], a: number) => x.filter((e) => e.a === a);
 const duration = (xs: Entry[]) =>
   Math.floor(sum(xs) / 60) + "분 " + (sum(xs) % 60) + "초";
@@ -69,13 +68,13 @@ const date = new Intl.DateTimeFormat("ko-KR", {
   day: "numeric",
   weekday: "long",
 });
-function Summary({ xs }: { xs: Entry[] }) {
+function Summary({ xs, history = xs }: { xs: Entry[]; history?: Entry[] }) {
   return (
     <div className="metrics">
       {[
         ["소요 시간", duration(xs)],
         ["채점 문항 정답률", pct(obj(xs))],
-        ["읽기 속도", (speed(xs) ?? "—") + " 자/분"],
+        ["읽기 속도", (speed(xs, history) ?? "—") + " 자/분"],
         ["읽기 이해도", pct(by(xs, 0))],
         ["독해 정답률", pct(by(xs, 1))],
         ["어휘 정답률", pct(by(xs, 2))],
@@ -99,7 +98,7 @@ function Report({ s }: { s: State }) {
     groups.set(k, [...(groups.get(k) || []), x]);
   }
   const series = [...groups].slice(-7),
-    max = Math.max(1, ...series.map(([, v]) => speed(v) || 0));
+    max = Math.max(1, ...series.map(([, v]) => speed(v, h) || 0));
   return (
     <>
       <h1>성장 리포트</h1>
@@ -109,8 +108,9 @@ function Report({ s }: { s: State }) {
         </h2>
         <Summary xs={h} />
         <small>
-          문장 배열과 직접 완성은 연습 시간에만 반영합니다. 문장 구성의 정답률은
-          조사 문제 기준입니다.
+          문장 구성은 채점하지 않습니다. 읽기 속도 평균에는 속도 훈련에서 처음
+          접한 2단계 이상 지문만 포함합니다. 다른 영역에서 먼저 본 지문은
+          제외합니다.
         </small>
       </article>
       <article>
@@ -133,21 +133,26 @@ function Report({ s }: { s: State }) {
         {series.map(([k, v]) => (
           <div key={k} className="bar">
             <small>{k.slice(2)}</small>
-            <progress value={speed(v) || 0} max={max} />
+            <progress value={speed(v, h) || 0} max={max} />
             <b>
-              {speed(v) || "—"} · {pct(by(v, 0))} · {pct(obj(v))}
+              {speed(v, h) || "—"} · {pct(by(v, 0))} · {pct(obj(v))}
             </b>
           </div>
         ))}
       </article>
       <article>
         <h2>4주 독해 평가 비교</h2>
-        {s.previous.pre.length + s.earlier.pre.length > 0 && (
+        {s.previous.pre.length + s.earlier.pre.length + s.oldest.pre.length >
+          0 && (
           <p>
-            이전 판의 기초 {s.previous.pre.length + s.earlier.pre.length}개와
-            사후 {s.previous.post.length + s.earlier.post.length}개 응답은
-            백업에 따로 보관됩니다. 같은 지문을 전에 읽었다면 기억이 점수에
-            영향을 줄 수 있습니다.
+            이전 판의 기초{" "}
+            {s.previous.pre.length + s.earlier.pre.length + s.oldest.pre.length}
+            개와 사후{" "}
+            {s.previous.post.length +
+              s.earlier.post.length +
+              s.oldest.post.length}
+            개 응답은 백업에 따로 보관됩니다. 같은 지문을 전에 읽었다면 기억이
+            점수에 영향을 줄 수 있습니다.
           </p>
         )}
         <p>
@@ -325,8 +330,9 @@ function App() {
               <b>{name}</b>
               <small>
                 {s.fixed ? "" : "Lv." + level(h, a) + " · "}
-                {a >= 4 ? "자기 평가" : a === 3 ? "조사 정답률" : "정답률"}　
-                {pct(v)}
+                {a === 3
+                  ? "배열·완성 연습"
+                  : (a >= 4 ? "자기 평가　" : "정답률　") + pct(v)}
               </small>
             </div>
             <ChevronRight />
@@ -387,7 +393,10 @@ function App() {
                   </button>
                 )}
                 {baseline &&
-                  s.previous.pre.length + s.earlier.pre.length > 0 && (
+                  s.previous.pre.length +
+                    s.earlier.pre.length +
+                    s.oldest.pre.length >
+                    0 && (
                     <article>
                       독해 평가 문항이 바뀌어 기초 독해 평가를 다시 진행합니다.
                       이전 평가 응답과 학습 기록은 보존됩니다.
@@ -576,6 +585,7 @@ function App() {
                             post: [],
                             previous: defaults.previous,
                             earlier: defaults.earlier,
+                            oldest: defaults.oldest,
                           });
                       }}
                     >
@@ -588,7 +598,7 @@ function App() {
               <>
                 <h1>{assessment ? "독해 평가 결과" : "훈련 결과"}</h1>
                 <article>
-                  <Summary xs={current} />
+                  <Summary xs={current} history={history} />
                   <p>
                     더 연습할 영역　{areas[weakest(current)] || "—"}{" "}
                     {weakest(current) >= 4 && "(자기 평가)"}
@@ -603,7 +613,7 @@ function App() {
                         </>
                       )}
                       이전 훈련　{duration(last)} · 정답률 {pct(obj(last))} ·{" "}
-                      {speed(last) || "—"} 자/분
+                      {speed(last, h) || "—"} 자/분
                     </p>
                   )}
                   <button className="primary" onClick={() => go(0)}>

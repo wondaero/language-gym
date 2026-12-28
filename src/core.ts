@@ -40,13 +40,23 @@ export type Entry = {
 export const self = (x: Entry) => x.a >= 4;
 export const sum = (xs: Entry[]) => xs.reduce((s, x) => s + x.sec, 0);
 export const rate = (entries: Entry[]) => {
-  const xs = entries.filter((x) => !x.practice);
+  const xs = entries.filter((x) => x.a !== 3 && !x.practice);
   return xs.length
     ? Math.round((xs.filter((x) => x.ok).length * 100) / xs.length)
     : null;
 };
-export const speed = (xs: Entry[]) => {
-  const r = xs.filter((x) => x.l > 1 && x.cpm);
+// Compute exposure before grouping by session or date. Keep raw measurements in backups.
+function firstTimedReads(history: Entry[]) {
+  const seen = new Set<string>();
+  return history.filter((x) => {
+    if (seen.has(x.id)) return false;
+    seen.add(x.id);
+    return x.a === 0 && x.l > 1 && x.cpm > 0;
+  });
+}
+export const speed = (xs: Entry[], history = xs) => {
+  const group = new Set(xs);
+  const r = firstTimedReads(history).filter((x) => group.has(x));
   return r.length
     ? Math.round(r.reduce((n, x) => n + x.cpm, 0) / r.length)
     : null;
@@ -69,12 +79,12 @@ export function schedule(xs: Entry[]) {
         : 0),
   };
 }
-const track = (a: number) => (a === 2 || a === 3 ? a : 0);
+const track = (a: number) => (a === 2 ? 2 : 0);
 export function level(xs: Entry[], area = 0) {
   let l = 1,
     b: Entry[] = [];
   for (const x of xs)
-    if (!self(x) && !x.practice && track(x.a) === track(area) && x.l === l) {
+    if (x.a < 3 && !x.practice && track(x.a) === track(area) && x.l === l) {
       b.push(x);
       if (b.length === 5) {
         const p = rate(b)!;
@@ -85,11 +95,9 @@ export function level(xs: Entry[], area = 0) {
   return l;
 }
 export function weight(xs: Entry[], a: number) {
+  if (a === 3) return 0.5;
   const r = xs.filter((x) => x.a === a && !x.practice).slice(-10);
-  return (
-    (a === 3 || a === 4 ? 0.5 : 1) *
-    (r.length >= 3 ? 1 + (100 - rate(r)!) / 100 : 1)
-  );
+  return (a === 4 ? 0.5 : 1) * (r.length >= 3 ? 1 + (100 - rate(r)!) / 100 : 1);
 }
 export function choose(
   pool: Item[],
@@ -102,8 +110,8 @@ export function choose(
   const load = (a: number) =>
     sum(current.filter((x) => x.a === a)) / weight(xs, a);
   // Prioritize incomprehension at high reading speeds, never reward speed alone.
-  const reading = xs
-    .filter((x) => x.l > 1 && x.a === 0 && x.ok && x.cpm)
+  const reading = firstTimedReads(xs)
+    .filter((x) => x.ok)
     .slice(-15);
   const usual = speed(reading);
   const a = enabled.slice().sort((i, j) => load(i) - load(j))[0];
@@ -131,7 +139,8 @@ export function choose(
     if (a === 0 && last && last.l > 1 && !last.ok && usual && last.cpm > usual)
       n -= 10;
     if (!r || !last) return n + (a < 2 && seenReading.has(i.id) ? 10 : 0);
-    if (last.practice) return n + (last.t + 86400000 > now ? 200 : 5);
+    if (a === 3) return n + (last.t + 86400000 > now ? 200 : 5);
+    if (a < 2 && last.ok) return n + (schedule(r).due > now ? 200 : 40);
     const graded = r.filter((x) => !x.practice);
     if (schedule(graded).due > now) return n + 200;
     return (
@@ -146,11 +155,11 @@ export function choose(
     .map((i) => ({ i, n: score(i) }))
     .sort((x, y) => x.n - y.n)[0].i;
   const previous = stats.get(item.id)?.at(-1);
-  const cycle = a === 2 ? [0, 1, 3, 2] : a === 3 ? [0, 1, 2] : [0];
+  const cycle = a === 2 ? [0, 1, 3, 2] : a === 3 ? [0, 1] : [0];
   const initial = cycle[xs.filter((x) => x.a === a).length % cycle.length];
   const q =
     previous && cycle.includes(previous.q)
-      ? previous.ok || previous.practice
+      ? a === 3 || previous.ok || previous.practice
         ? cycle[(cycle.indexOf(previous.q) + 1) % cycle.length]
         : previous.q
       : initial;

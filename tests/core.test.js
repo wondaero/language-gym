@@ -105,7 +105,7 @@ test("assessment upgrade preserves history and archives prior scores once", () =
   assert.deepEqual(next.history, old.history);
   assert.deepEqual(validate(JSON.parse(JSON.stringify(next)), items), next);
   assert.equal(speed([row]), null);
-  assert.equal(speed([row, { ...row, l: 2, cpm: 300 }]), 300);
+  assert.equal(speed([row, { ...row, id: "train-0-1", l: 2, cpm: 300 }]), 300);
 });
 test("reading choices are independent and grammar is tied to each passage", () => {
   const answers = new Set(
@@ -138,7 +138,7 @@ test("reading choices are independent and grammar is tied to each passage", () =
   );
 });
 import { rate } from "../src/core.ts";
-test("reading, vocabulary and grammar have independent levels", () => {
+test("sentence practice follows reading, vocabulary stays independent", () => {
   const strong = rows.map((x) => ({ ...x, a: 2 }));
   const weak = rows.map((x) => ({ ...x, a: 1, ok: false }));
   const mixed = [
@@ -149,7 +149,9 @@ test("reading, vocabulary and grammar have independent levels", () => {
   assert.equal(level(mixed, 0), 1);
   assert.equal(level(mixed, 1), 1);
   assert.equal(level(mixed, 2), 2);
-  assert.equal(level(mixed, 3), 2);
+  assert.equal(level(mixed, 3), 1);
+  assert.equal(level(rows, 3), 2);
+  assert.equal(choose(train.items, rows, [3], 2, 0).item.level, 2);
   assert.equal(level(mixed, 5), 1);
   assert.equal(choose(train.items, strong, [1], 2, 0).item.level, 1);
   assert.equal(choose(train.items, strong, [2], 2, 0).item.level, 2);
@@ -167,8 +169,8 @@ test("failed vocabulary repeats, successful vocabulary rotates, practice advance
     assert.equal(next(2, q, false), q);
   }
   assert.equal(next(3, 0, false, true), 1);
-  assert.equal(next(3, 1, false, true), 2);
-  assert.equal(next(3, 2, false), 2);
+  assert.equal(next(3, 1, false, true), 0);
+  assert.notEqual(next(3, 2, false), 2);
 });
 test("v3 and earlier assessments stay archived independently", () => {
   const items = banks.map((b) => b.items);
@@ -181,7 +183,7 @@ test("v3 and earlier assessments stay archived independently", () => {
     previous: { pre: [{ ...row, t: 1 }], post: [] },
   };
   const state = validate(old, items);
-  assert.equal(state.assessmentVersion, 4);
+  assert.equal(state.assessmentVersion, 5);
   assert.deepEqual(state.pre, []);
   assert.deepEqual(state.previous.pre, [row]);
   assert.deepEqual(state.earlier, old.previous);
@@ -224,4 +226,65 @@ test("context, final blank, balanced comparisons and separate high-level questio
   assert(!train.questions["train-79-3"][3].other.includes("커다란"));
   for (const id of ["train-69-1", "train-81-4"])
     assert(!train.questions[id][3].prompt.includes("대조"));
+});
+test("new reading wins over due correct answers, errors retain priority", () => {
+  const pool = train.items.filter((i) => i.level === 1).slice(0, 3);
+  const gap = rows.map((x, j) => ({ ...x, a: 4, id: "other-" + j }));
+  for (const a of [0, 1]) {
+    const old = { ...entry, a },
+      seen = { ...entry, a: 1 - a, id: pool[1].id };
+    const pick = (ok) =>
+      choose(pool, [{ ...old, ok }, seen, ...gap], [a], 9, 1).item.id;
+    assert.equal(pick(true), pool[2].id);
+    assert.equal(pick(false), pool[0].id);
+  }
+});
+test("first exposure is computed before session/date grouping", () => {
+  const first = { ...entry, l: 2, cpm: 400 },
+    repeat = { ...first, cpm: 900, t: 100 };
+  const history = [first, repeat];
+  assert.equal(speed(history), 400);
+  assert.equal(speed([repeat], history), null);
+  assert.equal(speed([{ ...first, a: 2, cpm: 0 }, repeat]), null);
+});
+test("v4 backup retains three separate past sets, migrates once", () => {
+  const row = { ...entry, id: pre.items[0].id, cpm: 0 };
+  const prior = (t) => ({ pre: [{ ...row, t }], post: [] });
+  const v4 = {
+    ...defaults,
+    assessmentVersion: 4,
+    earlier: prior(1),
+    previous: prior(2),
+    ...prior(3),
+    history: [{ ...entry, a: 3, q: 2, cpm: 0 }],
+  };
+  delete v4.oldest;
+  const upgrade = (x) =>
+    validate(
+      JSON.parse(JSON.stringify(x)),
+      banks.map((b) => b.items),
+    );
+  const current = upgrade(v4);
+  assert.deepEqual(
+    [current.oldest, current.earlier, current.previous],
+    [prior(1), prior(2), prior(3)],
+  );
+  assert.deepEqual(current.pre, []);
+  assert.deepEqual(current.post, []);
+  assert.deepEqual(current.history, v4.history);
+  assert.equal(rate(current.history), null);
+  assert.deepEqual(upgrade(current), current);
+});
+test("both assessment sets limit longest-answer clues, including ties", () => {
+  for (const bank of [pre, post]) {
+    let score = 0;
+    for (const qs of Object.values(bank.questions)) {
+      const q = qs[0],
+        sizes = [q.answer, ...q.other].map((s) => s.replace(/\s/g, "").length);
+      const margin = sizes[0] - Math.max(...sizes.slice(1));
+      assert(margin <= 2);
+      if (margin >= 0) score += 1 / sizes.filter((n) => n === sizes[0]).length;
+    }
+    assert(score <= 7);
+  }
 });

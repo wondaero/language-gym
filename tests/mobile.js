@@ -95,7 +95,7 @@ try {
   await p.waitForFunction(
     () => JSON.parse(localStorage.getItem("gym.v1")).history.length === 6,
   );
-  // Exercise completion and role identification on the next two sentence turns.
+  // Exercise completion and rearrangement on the next two sentence turns.
   await p.reload();
   await click("훈련실");
   await p.locator(".card.c3").click();
@@ -104,8 +104,11 @@ try {
   await click("원문과 비교");
   assert.equal((await state()).history.at(-1).practice, true);
   await click("다음으로");
-  await p.locator(".choices button").first().click();
-  assert.equal((await state()).history.at(-1).q, 2);
+  await click("문장 연습 시작");
+  for (const button of await p.locator(".row:not(.passage) button").all())
+    await button.click();
+  await click("정답 확인");
+  assert.equal((await state()).history.at(-1).q, 0);
   await p.addInitScript(() => {
     const real = Date.now;
     Date.now = () => real() + 29 * 86400000;

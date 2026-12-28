@@ -363,7 +363,7 @@ for (let n = 0; n < topics.length; n++) {
       set,
       word,
       model,
-      version: 4,
+      version: training && k !== 3 ? 4 : 5,
     };
     bank.items.push(item);
     bank.questions[id] = [

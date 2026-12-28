@@ -1,7 +1,8 @@
 import { areas, type Entry, type Item } from "./core.ts";
-export const assessmentVersion = 4;
+export const assessmentVersion = 5;
 export const defaults = {
   assessmentVersion,
+  oldest: { pre: [] as Entry[], post: [] as Entry[] },
   earlier: { pre: [] as Entry[], post: [] as Entry[] },
   previous: { pre: [] as Entry[], post: [] as Entry[] },
   mins: 15,
@@ -68,13 +69,14 @@ export function validate(v: State, banks: Item[][]) {
         x.a === 3 && x.q % 3 !== 2 ? { ...x, q: x.q % 3, practice: true } : x,
       ),
       assessmentVersion,
+      oldest: defaults.oldest,
       earlier: v.assessmentVersion === 3 ? v.previous : defaults.earlier,
       previous: { pre: v.pre, post: v.post },
       pre: [],
       post: [],
     };
   }
-  if (v.assessmentVersion !== assessmentVersion)
+  if (v.assessmentVersion !== assessmentVersion && v.assessmentVersion !== 4)
     throw Error("지원하지 않는 평가 버전");
   if (
     !v.earlier ||
@@ -84,6 +86,18 @@ export function validate(v: State, banks: Item[][]) {
     !Array.isArray(v.previous.pre) ||
     !Array.isArray(v.previous.post)
   )
+    throw Error("이전 평가 형식 오류");
+  if (v.assessmentVersion === 4)
+    return {
+      ...v,
+      assessmentVersion,
+      oldest: v.earlier,
+      earlier: v.previous,
+      previous: { pre: v.pre, post: v.post },
+      pre: [],
+      post: [],
+    };
+  if (!Array.isArray(v.oldest?.pre) || !Array.isArray(v.oldest?.post))
     throw Error("이전 평가 형식 오류");
   return v;
 }
