@@ -18,7 +18,22 @@ const reading = Array.from({ length: 5 }, (_, k) =>
   lines("reading/" + (k + 1)).map((r) => r.split("|").map((x) => x + ".")),
 );
 const concise = read("reading/concise");
+const logic = lines("reading/reason4").map((line) => line.split("|"));
+const compare = read("reading/comparison");
+const details4 = lines("reading/detail4").map((x) => x + ".");
+const details5 = lines("reading/detail5").map((x) => x + ".");
 const notes = {
+  "train-13-4":
+    "화요일 방문은 늘었지만 토요일 입장객 수는 그대로였습니다. 손님이 평일로 옮겨 왔다고 볼 근거가 없습니다.",
+  "train-60-4":
+    "물 온도 외에도 세제와 말리는 곳이 달라졌습니다. 어느 변화가 색을 지켰는지 분리할 수 없습니다.",
+  "train-79-2":
+    "인물 사이가 복잡해서 그림을 그렸습니다. 그림 때문에 혼란이 생겼다는 해석은 순서가 바뀌었습니다.",
+  "train-83-2":
+    "열쇠를 찾는 데 걸리는 시간을 줄이려고 걸어 두었습니다. 걸어 둔 뒤에 못 찾았다는 말은 없습니다.",
+  "train-88-2":
+    "발표가 가까워질 때 긴장했고 그 뒤 대본을 읽었습니다. 연습이 긴장의 원인이라는 근거는 없습니다.",
+
   "train-1-4":
     "버스를 늘린 뒤에도 세 대가 몰려왔습니다. 대수와 도착 간격을 구별하세요.",
   "train-29-4":
@@ -41,6 +56,7 @@ const banks = {
   post: { items: [], questions: {} },
 };
 const variants = {
+  "train-81-0": ["우산을 미리 가방에 넣었다.", "우산을 가방에 미리 넣었다."],
   "train-2-0": ["회의록을 다시 메일로 보냈다.", "회의록을 메일로 다시 보냈다."],
   "train-1-0": ["곧바로 막차 시간을 확인했다."],
   "train-6-0": ["휴대폰을 잠시 충전했다."],
@@ -102,6 +118,21 @@ function distract(pool, blocked, seed) {
   const start = seed % values.length;
   return [...values.slice(start), ...values.slice(0, start)].slice(0, 3);
 }
+// Classify the target form rather than guessing from the last letter of nouns.
+const forms = [
+  "먼저 천천히 곧바로 자주 매번 직접 빠짐없이 매일 함께 솔직하게 잠시 오래 그대로 다시 조용히 모두 드물게 잠깐 차분히 일찍 짧게 조심스레 빨리 정확히 마지막으로 미리 매주 희미하게 일부러 꼼꼼히 길게 단단히 밤늦도록 지나치게 쉽게 잘못 따로 자발적으로 깊이 차츰 꾸준히 계속 원래 특히",
+  "익숙한 다른 두꺼운 오래된 불편한 작은 사소한 쉬운 잠든 긴 시급한 열성적인 끝난 젖은 힘든 여러 특정 잃은 짧은 겹치는",
+  "좁아 같아도 떼어 멈춰 어두워지자 모여 비어 세워 같게 낮춰 올라 열어 줄이러",
+].map((x) => x.split(" "));
+const form = (w) =>
+  w.endsWith("다") ? 3 : forms.findIndex((g) => g.includes(w));
+const closed = (w) => (w.charCodeAt(w.length - 1) - 44032) % 28 !== 0;
+const curated = {
+  "train-26-3": ["기한", "비중", "순서"],
+  "train-45-2": ["생략", "축소", "폐지"],
+  "train-1-1": ["넓어", "짧아", "낮아"],
+  "train-33-4": ["큰", "두꺼운", "넓은"],
+};
 function vocabulary(id, text, seed) {
   const [word, meaning, syn, ant] = vocab[id];
   const pos = text.indexOf(word);
@@ -115,11 +146,20 @@ function vocabulary(id, text, seed) {
   const blocked = [word, meaning, syn, ant];
   const options = entries.filter(
     ([w, m, s, a]) =>
-      !exclude(word, w) && ![w, m, s, a].some((x) => x && blocked.includes(x)),
+      form(w) === form(word) &&
+      !exclude(word, w) &&
+      ![w, m, s, a].some((x) => x && blocked.includes(x)),
   );
   const alt = (col) =>
     distract(
-      options.map((r) => r[col]),
+      options
+        .filter(
+          (r) =>
+            col !== 1 ||
+            form(word) !== 3 ||
+            r[1].endsWith("다") === meaning.endsWith("다"),
+        )
+        .map((r) => r[col]),
       blocked,
       seed,
     );
@@ -129,21 +169,25 @@ function vocabulary(id, text, seed) {
       ? options
           .filter(([w]) => group.includes(w))
           .map((r) => r[3])
-          .filter((x) => x && x !== ant && !exclude(x, ant))
+          .filter(
+            (x) =>
+              x &&
+              x !== ant &&
+              !exclude(x, ant) &&
+              !["새로운", "커다란"].includes(x),
+          )
       : [];
   const contrast =
     new Set(opposite).size >= 3
       ? Q(
-          "문맥에서 ‘" + word + "’와 대조되는 표현은?",
+          "문맥에서 ‘" +
+            word +
+            "’" +
+            (closed(word) ? "과" : "와") +
+            " 대조되는 표현은?",
           ant,
           distract(opposite, blocked, seed),
-          "‘" +
-            word +
-            "’는 ‘" +
-            meaning +
-            "’이라는 뜻으로 여기서는 ‘" +
-            ant +
-            "’와 대조됩니다.",
+          word + " · " + meaning + "\n대조 표현 · " + ant,
         )
       : Q(
           "‘" + meaning + "’에 해당하는 본문 속 표현은?",
@@ -155,14 +199,47 @@ function vocabulary(id, text, seed) {
           ),
           word + " · " + syn,
         );
+  const following = text[pos + word.length];
+  const verbal =
+    "요청 동의 확인 충전 변경 응답 설치 저장 공개 단축 연장 출입 인하 분리 시작 귀가 휴식 취소 분석 정리 조정 분실 허용 제한 출근 구매 합의 유지 축소 성공 대출 증가 감소 집중 급증 확대 분산 결합 방해 연착 고정 반납 실시 추가 통일 기록 점검 관찰 갱신 마감 입항 보관 참여 주도 요약 복습 개선 공유 협의 분류 해석 검토 발행 통제 통합 진행 제공".split(
+      " ",
+    );
+  const descriptive =
+    "간결 한산 부족 선명 무성 비슷 넉넉 수월 유용 복잡 시급 유리 민감".split(
+      " ",
+    );
+  const family = [verbal, descriptive].find(
+    (words) => words.includes(word) && "하한할해했합히".includes(following),
+  );
+
+  const matchFinal =
+    form(word) === -1 && "이가을를은는과와".includes(following);
+  const blanks =
+    curated[id] ??
+    distract(
+      options
+        .filter(
+          ([w]) =>
+            (!family || family.includes(w)) &&
+            (!matchFinal || closed(w) === closed(word)),
+        )
+        .map((r) => r[0]),
+      blocked,
+      seed,
+    );
   return [
     Q("‘" + word + "’의 문맥상 뜻은?", meaning, alt(1), word + " · " + meaning),
     Q("‘" + word + "’에 가까운 표현은?", syn, alt(2), syn + " · " + meaning),
     contrast,
     Q(
-      "뜻을 참고해 원문의 빈칸을 채우세요.\n" + blank + "\n뜻 · " + meaning,
+      (curated[id] && id !== "train-33-4"
+        ? "문맥에 맞는 표현은?"
+        : "제시된 뜻과 문맥에 모두 맞는 표현은?") +
+        "\n" +
+        blank +
+        (curated[id] && id !== "train-33-4" ? "" : "\n뜻 · " + meaning),
       word,
-      alt(0),
+      blanks,
       text,
     ),
   ];
@@ -194,25 +271,18 @@ function grammar(id, text) {
   const final = (stem.charCodeAt(stem.length - 1) - 44032) % 28 !== 0;
   if (!role || (pair && pair[Number(!final)] !== particle))
     throw Error("Invalid particle " + token);
-  const choices = pair
-    ? [
-        ...pair.slice(0, 2),
-        ...(pair === pairs[0] ? ["이", "가"] : ["을", "를"]),
-      ]
-    : ["에", "에서", "에게", "까지", "로", "께"];
-  const hint = pair
-    ? "빈칸에 알맞은 조사를 고르세요. 단서 · " + role
-    : "원문에 쓰인 조사를 고르세요. 단서 · " + role;
-  const clue = pair ? role + " · " + (final ? "받침 있음" : "받침 없음") : role;
-  const chunks = text.split(" ");
-  chunks[chunks.indexOf(token)] = stem + "( )";
+  const roles = [...pairs.map((p) => p[2]), ...Object.values(otherParticles)];
+  const others = pair
+    ? roles.slice(0, 4).filter((x) => x !== role)
+    : roles.slice(0, 3);
   return Q(
-    hint + "\n" + chunks.join(" "),
-    particle,
-    choices.filter((x) => x !== particle).slice(0, 3),
-    "‘" + token + "’이 원문의 표현입니다. " + clue,
+    "‘" + token + "’에서 조사 ‘" + particle + "’의 역할은?\n" + text,
+    role,
+    others,
+    "원문 표현 · " + token + "\n" + particle + " · " + role,
   );
 }
+const phrases = read("phrases");
 for (let n = 0; n < topics.length; n++) {
   const set = n < 90 ? "train" : n < 95 ? "pre" : "post",
     bank = banks[set];
@@ -225,13 +295,17 @@ for (let n = 0; n < topics.length; n++) {
       ideas[n],
       passages[n],
     ][k];
+    const training = set === "train";
     const answer = concise[id] ?? full;
+    const alternatives = [...reading[k][n]];
+    if (training && k === 3) alternatives[0] = logic[n][0] + ".";
+    if (training && k === 4) alternatives[0] = details5[n];
     const prompts = [
       "글쓴이가 한 일은?",
-      "본문과 같은 뜻을 담은 설명은?",
+      "본문의 내용과 일치하는 설명은?",
       "본문에서 행동의 이유로 제시한 것은?",
       "글의 요지를 가장 잘 나타낸 것은?",
-      "글의 내용을 가장 잘 정리한 것은?",
+      "글 전체의 요지를 가장 잘 정리한 것은?",
     ];
     const prompt = custom || prompts[k];
     const word = vocab[id][0];
@@ -242,41 +316,44 @@ for (let n = 0; n < topics.length; n++) {
     );
     const chunks = text.split(" "),
       sentences = text.split(/(?<=[.!?]) /);
-    const parts = k === 4 ? sentences : chunks;
-    const seed = n * 5 + k;
-    const stop =
+    const parts = k === 4 ? sentences : k === 3 ? phrases[id] : chunks;
+    if (parts.join(" ") !== text) throw Error(id);
+    // Blank by index, including the final predicate's context for longer texts.
+    const start =
       k === 3
-        ? chunks
-            .slice(
-              Math.floor(chunks.length * 0.55),
-              Math.floor(chunks.length * 0.55) + 2,
-            )
-            .join(" ")
-        : chunks.at(-1);
-    const endings =
-      k === 3
-        ? ideas.slice(0, 90).map(([t]) => {
-            const a = t.split(" "),
-              m = Math.floor(a.length * 0.55);
-            return a.slice(m, m + 2).join(" ");
-          })
-        : reading[k]
-            .slice(0, 90)
-            .flat()
-            .map((t) => t.split(" ").at(-1));
+        ? Math.floor(parts.length / 2)
+        : chunks.length -
+          (k === 4 ? Math.min(2, sentences.at(-1).split(" ").length) : 1);
+    const units = k === 3 ? parts : chunks;
+    const count = k === 3 ? 1 : units.length - start;
+    const removed = units.slice(start, start + count).join(" ");
+    const gap = [
+      ...units.slice(0, start),
+      "____",
+      ...units.slice(start + count),
+    ].join(" ");
+    const clue =
+      notes[id] ??
+      (k === 2 ? compare[n] : undefined) ??
+      (training && k === 3
+        ? logic[n][1]
+        : training && k === 4
+          ? "‘" +
+            details5[n] +
+            "’도 사실이지만 글의 일부입니다. 다음 대목까지 연결해 보세요.\n" +
+            sentences.at(-1)
+          : k === 2 && !custom
+            ? "글에서 제시한 원인 · " +
+              answer +
+              "\n인과관계를 풀어 쓰면 · " +
+              model
+            : k === 2
+              ? "두 상황을 비교한 결과 · " + model
+              : "본문 근거 · " + text);
     const why =
-      [...new Set([answer, model])].join("\n") +
-      "\n" +
-      (notes[id] ??
-        (k === 2 && !custom
-          ? "이 상황에서 취한 행동과 그 원인을 구분하세요."
-          : k === 3
-            ? "조건이나 가능성을 확정된 사실로 바꾸지 않았는지 살펴보세요."
-            : k === 4
-              ? "다른 보기에는 본문과 다른 사실이나 확인되지 않은 설명이 들어 있습니다."
-              : "원문과 보기의 행동, 대상, 시점을 비교해 보세요.")) +
-      "\n" +
-      text;
+      k === 2 && !custom && !notes[id]
+        ? clue
+        : [...new Set([answer, model, clue])].join("\n");
     const item = {
       id,
       level: k + 1,
@@ -286,11 +363,11 @@ for (let n = 0; n < topics.length; n++) {
       set,
       word,
       model,
-      version: 3,
+      version: 4,
     };
     bank.items.push(item);
     bank.questions[id] = [
-      Q(prompt, answer, reading[k][n], why),
+      Q(prompt, answer, alternatives, why),
       meaning,
       syn,
       contrast,
@@ -298,20 +375,26 @@ for (let n = 0; n < topics.length; n++) {
       Q(
         k === 4
           ? "원문의 문장 순서로 배열하세요"
-          : "원문의 어절 순서로 배열하세요",
+          : "자연스러운 문장이 되도록 배열하세요",
         text,
         parts,
         text,
         variants[id] || [],
       ),
-      Q(
-        "읽은 원문을 완성하세요.\n" + text.replace(stop, "____"),
-        stop,
-        distract(endings, [stop], seed),
-        text,
-      ),
+      Q("뜻이 통하도록 빈칸을 직접 완성해 보세요.\n" + gap, removed, [], text),
     ];
     bank.questions[id].push(grammar(id, text));
+    if (training && k >= 3) {
+      const detail = k === 3 ? details4[n] : details5[n];
+      bank.questions[id].push(
+        Q(
+          "글에서 확인할 수 있는 내용은?",
+          detail,
+          reading[k][n],
+          detail + "\n근거 · " + text,
+        ),
+      );
+    }
   }
 }
 for (const [name, bank] of Object.entries(banks))

@@ -59,7 +59,7 @@ const read = (): State => {
 const icons = [Gauge, BookOpenText, WholeWord, Blocks, MessageCircle, Mic];
 const tabs = ["홈", "훈련실", "성장 리포트", "설정"];
 const pct = (x: Entry[]) => (rate(x) === null ? "—" : rate(x) + "%");
-const obj = (x: Entry[]) => x.filter((e) => !self(e));
+const obj = (x: Entry[]) => x.filter((e) => !self(e) && !e.practice);
 const by = (x: Entry[], a: number) => x.filter((e) => e.a === a);
 const duration = (xs: Entry[]) =>
   Math.floor(sum(xs) / 60) + "분 " + (sum(xs) % 60) + "초";
@@ -74,7 +74,7 @@ function Summary({ xs }: { xs: Entry[] }) {
     <div className="metrics">
       {[
         ["소요 시간", duration(xs)],
-        ["객관식·배열 정답률", pct(obj(xs))],
+        ["채점 문항 정답률", pct(obj(xs))],
         ["읽기 속도", (speed(xs) ?? "—") + " 자/분"],
         ["읽기 이해도", pct(by(xs, 0))],
         ["독해 정답률", pct(by(xs, 1))],
@@ -108,6 +108,10 @@ function Report({ s }: { s: State }) {
           누적 훈련 · {counts(h)}일 · {h.length}문제
         </h2>
         <Summary xs={h} />
+        <small>
+          문장 배열과 직접 완성은 연습 시간에만 반영합니다. 문장 구성의 정답률은
+          조사 문제 기준입니다.
+        </small>
       </article>
       <article>
         <div className="between">
@@ -137,24 +141,26 @@ function Report({ s }: { s: State }) {
         ))}
       </article>
       <article>
-        <h2>4주 평가 비교</h2>
-        {s.previous.pre.length > 0 && (
+        <h2>4주 독해 평가 비교</h2>
+        {s.previous.pre.length + s.earlier.pre.length > 0 && (
           <p>
-            이전 판의 기초 {s.previous.pre.length}개와 사후{" "}
-            {s.previous.post.length}개 응답은 백업에 따로 보관됩니다. 같은
-            지문을 전에 읽었다면 기억이 점수에 영향을 줄 수 있습니다.
+            이전 판의 기초 {s.previous.pre.length + s.earlier.pre.length}개와
+            사후 {s.previous.post.length + s.earlier.post.length}개 응답은
+            백업에 따로 보관됩니다. 같은 지문을 전에 읽었다면 기억이 점수에
+            영향을 줄 수 있습니다.
           </p>
         )}
         <p>
-          학습에 쓰지 않은 두 세트를 비교합니다. 단계당 5문항이므로 한
-          문항으로도 정답률이 20%p 달라집니다. 1단계 짧은 글은 속도 평균에서
-          제외합니다. 속도는 공백을 제외한 글자 수로 계산하며 이해도와 함께
-          해석하세요. 전후 차이만으로 학습 효과를 입증할 수 없습니다.
+          독해와 읽기 속도만 평가합니다. 어휘·문장·표현·말하기는 평가 대상에서
+          제외됩니다. 단계당 5문항이므로 한 문항으로도 정답률이 20%p 달라집니다.
+          1단계 짧은 글은 속도 평균에서 제외합니다. 속도는 공백을 제외한 글자
+          수로 계산하며 이해도와 함께 해석하세요. 전후 차이만으로 학습 효과를
+          입증할 수 없습니다.
         </p>
         {[s.pre, s.post].map((v, i) => (
           <section key={i}>
             <h3>
-              {i ? "사후" : "기초"} 평가 · {v.length}/25
+              {i ? "사후" : "기초"} 독해 평가 · {v.length}/25
             </h3>
             <Summary xs={v} />
           </section>
@@ -217,7 +223,7 @@ function App() {
   const weakest = (v: Entry[]) =>
     areas
       .map((_, i) => i)
-      .filter((i) => by(v, i).length)
+      .filter((i) => rate(by(v, i)) !== null)
       .sort((a, b) => rate(by(v, a))! - rate(by(v, b))!)[0];
   const weak = weakest(h.slice(-60).filter((x) => s.enabled.includes(x.a)));
   const baseline = s.pre.length < 25,
@@ -265,7 +271,7 @@ function App() {
         title={
           assessment
             ? (mode === "pre" ? "기초" : "사후") +
-              " 평가 · " +
+              " 독해 평가 · " +
               history.length +
               "/25"
             : "오늘의 훈련 · " + clock(sum(current)) + " / " + clock(target)
@@ -299,7 +305,7 @@ function App() {
     last = prev.filter((x) => x.session === prev.at(-1)?.session);
   const delta = (rate(obj(current)) ?? 0) - (rate(obj(last)) ?? 0);
   const title = baseline
-    ? "기초 평가 시작"
+    ? "기초 독해 평가 시작"
     : progress === 100
       ? "추가 훈련 시작"
       : progress
@@ -318,7 +324,9 @@ function App() {
             <div>
               <b>{name}</b>
               <small>
-                {a >= 4 ? "자기 평가" : "정답률"}　{pct(v)}
+                {s.fixed ? "" : "Lv." + level(h, a) + " · "}
+                {a >= 4 ? "자기 평가" : a === 3 ? "조사 정답률" : "정답률"}　
+                {pct(v)}
               </small>
             </div>
             <ChevronRight />
@@ -378,12 +386,13 @@ function App() {
                     <ChevronRight />
                   </button>
                 )}
-                {baseline && s.previous.pre.length > 0 && (
-                  <article>
-                    독해 보기와 속도 집계 기준이 바뀌어 기초 평가를 다시
-                    진행합니다. 이전 평가 응답과 학습 기록은 보존됩니다.
-                  </article>
-                )}
+                {baseline &&
+                  s.previous.pre.length + s.earlier.pre.length > 0 && (
+                    <article>
+                      독해 평가 문항이 바뀌어 기초 독해 평가를 다시 진행합니다.
+                      이전 평가 응답과 학습 기록은 보존됩니다.
+                    </article>
+                  )}
                 <section className="hero">
                   <div className="label">
                     <Timer />
@@ -401,7 +410,9 @@ function App() {
                   </p>
                   <button className="primary" onClick={() => start()}>
                     <Play fill="currentColor" />
-                    {baseline && s.pre.length ? "기초 평가 이어하기" : title}
+                    {baseline && s.pre.length
+                      ? "기초 독해 평가 이어하기"
+                      : title}
                     <ArrowRight />
                   </button>
                 </section>
@@ -447,7 +458,7 @@ function App() {
                 <article>
                   <h2>
                     {baseline
-                      ? "기초 평가 · " + s.pre.length + "/25"
+                      ? "기초 독해 평가 · " + s.pre.length + "/25"
                       : "오늘의 루틴 · " + s.mins + "분"}
                   </h2>
                   <p>
@@ -487,7 +498,7 @@ function App() {
                             {i === 2
                               ? n
                                 ? "Lv." + n
-                                : "자동 · " + level(h)
+                                : "영역별 자동"
                               : n + (i ? "px" : "분")}
                           </button>
                         ))}
@@ -564,6 +575,7 @@ function App() {
                             pre: [],
                             post: [],
                             previous: defaults.previous,
+                            earlier: defaults.earlier,
                           });
                       }}
                     >
@@ -574,7 +586,7 @@ function App() {
               </>
             ) : (
               <>
-                <h1>{assessment ? "평가 결과" : "훈련 결과"}</h1>
+                <h1>{assessment ? "독해 평가 결과" : "훈련 결과"}</h1>
                 <article>
                   <Summary xs={current} />
                   <p>
@@ -606,7 +618,7 @@ function App() {
                 disabled={remaining > 0}
                 onClick={() => start(undefined, true)}
               >
-                4주 사후 평가{" "}
+                4주 사후 독해 평가{" "}
                 {remaining ? "· " + remaining + "일 후 열림" : "시작"}
               </button>
             )}

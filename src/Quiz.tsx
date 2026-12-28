@@ -170,12 +170,15 @@ export function Quiz({
       a === 0 || a === 5 || (a === 3 && q % 3 !== 2) ? "read" : "task",
     ),
     [cpm, speed] = useState(0),
+    [selected, selectAnswer] = useState(""),
+    [revision, revise] = useState(""),
     [draft, write] = useState(""),
     [picked, pick] = useState<number[]>([]),
     [result, mark] = useState<boolean | null>(null);
-  const idx = [0, 0, 1 + q, 5 + (q % 3), 0, 0][a],
+  const idx = [qs[8] ? 8 : 0, 0, 1 + q, 5 + (q % 3), 0, 0][a],
     question = qs[idx],
-    order = idx === 5;
+    order = idx === 5,
+    practice = order || idx === 6;
   const [options] = useState(() =>
     shuffle(
       order ? question.other : [question.answer, ...question.other],
@@ -191,6 +194,7 @@ export function Quiz({
       typeof value === "boolean"
         ? value
         : [question.answer, ...question.accepted].includes(value);
+    if (typeof value === "string") selectAnswer(value);
     mark(ok);
     save({
       id: i.id,
@@ -200,11 +204,39 @@ export function Quiz({
       q,
       session,
       ok,
+      ...(practice ? { practice: true } : {}),
+      ...(!practice && typeof value === "string"
+        ? { choice: [question.answer, ...question.other].indexOf(value) }
+        : {}),
       cpm,
       sec: Math.min(300, Math.max(1, Math.round((Date.now() - start) / 1000))),
     });
   }
-  const summarize = i.level >= 4 || qs[0].prompt.includes("두 상황");
+  const summarize = i.level >= 4 || qs[0].prompt.startsWith("두 ");
+  const criteria =
+    a === 5
+      ? i.level <= 3
+        ? [
+            "원문의 핵심을 먼저 전달했나요?",
+            "상상한 상황과 실제 내용을 구별했나요?",
+            "끝맺는 말로 정리했나요?",
+          ]
+        : [
+            "결론을 먼저 밝혔나요?",
+            "근거와 사례를 연결했나요?",
+            "핵심을 다시 짚으며 마무리했나요?",
+          ]
+      : summarize
+        ? [
+            "조건이나 가능성을 단정하지 않았나요?",
+            "세부 사례보다 요지를 남겼나요?",
+            "한 문장으로 정리했나요?",
+          ]
+        : [
+            "누가 무엇을 했는지 그대로인가요?",
+            "낱말이나 문장 구조를 바꿨나요?",
+            "없는 내용을 덧붙이지 않았나요?",
+          ];
   const show =
     phase === "read" ||
     (a !== 0 &&
@@ -248,7 +280,7 @@ export function Quiz({
             {a === 0
               ? "다 읽었어요"
               : a === 3
-                ? "기억하고 문제 풀기"
+                ? "문장 연습 시작"
                 : "글 가리고 말하기"}
             <ArrowRight />
           </button>
@@ -257,17 +289,33 @@ export function Quiz({
             <h2>
               {a >= 4
                 ? "자기 평가를 기록했어요"
-                : result
-                  ? "정답이에요"
-                  : order
-                    ? "원문과 순서가 달라요"
-                    : "한 번 더 살펴보세요"}
+                : idx === 6
+                  ? "완성한 문장을 원문과 비교하세요"
+                  : result
+                    ? "정답이에요"
+                    : order
+                      ? "원문과 순서를 비교하세요"
+                      : "한 번 더 살펴보세요"}
             </h2>
-            {order && !result && (
+            {order && !result && <p>다른 어순도 자연스러울 수 있어요.</p>}
+            {practice && <p>비교 연습 · 정답률과 단계 조절에서 제외됩니다.</p>}
+            {idx === 6 && (
               <p>
-                원문 순서를 기억하는 문제예요. 다른 어순도 자연스러울 수 있어요.
+                {question.prompt.split("\n")[1].replace("____", () => draft)}
               </p>
             )}
+            {order && <p>{picked.map((j) => options[j]).join(" ")}</p>}
+            {a === 2 && (
+              <label>
+                응용 연습 · ‘{i.word}’ 표현으로 새 문장을 만들어 보세요.
+                <textarea
+                  value={draft}
+                  onChange={(e) => write(e.target.value)}
+                  placeholder="직접 쓴 문장은 채점하지 않습니다"
+                />
+              </label>
+            )}
+            {!result && a < 4 && !practice && <p>고른 답 · {selected}</p>}
             {a < 4 && <p style={{ whiteSpace: "pre-line" }}>{question.why}</p>}
             {a === 0 && (
               <p>
@@ -291,17 +339,33 @@ export function Quiz({
               </>
             )}
             <h2>자기 평가</h2>
-            <p>
-              핵심 의미가 분명하고{" "}
-              {a === 5
-                ? i.level <= 3
-                  ? "원문과 상상한 내용을 구분해 말했나요?"
-                  : "근거와 사례를 순서대로 전달했나요?"
-                : "군더더기 없이 자연스러운가요?"}
-            </p>
+            <ul>
+              {criteria.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+            {a === 4 && (
+              <label>
+                예시와 비교해 한 번 더 써 보세요.
+                <button onClick={() => revise(draft)}>초안 불러오기</button>
+                <textarea
+                  value={revision}
+                  onChange={(e) => revise(e.target.value)}
+                />
+              </label>
+            )}
             <div className="row">
-              <button onClick={() => answer(false)}>더 연습할게요</button>
-              <button className="active" onClick={() => answer(true)}>
+              <button
+                disabled={a === 4 && !revision.trim()}
+                onClick={() => answer(false)}
+              >
+                더 연습할게요
+              </button>
+              <button
+                className="active"
+                disabled={a === 4 && !revision.trim()}
+                onClick={() => answer(true)}
+              >
                 잘했어요
               </button>
             </div>
@@ -323,7 +387,10 @@ export function Quiz({
             <button
               className="primary"
               disabled={!draft.trim()}
-              onClick={() => set("compare")}
+              onClick={() => {
+                revise("");
+                set("compare");
+              }}
             >
               모범 답안 비교
             </button>
@@ -343,18 +410,35 @@ export function Quiz({
                 ))}
               </div>
             )}
-            <div className={order ? "row" : "choices"}>
-              {options.map((v, j) => (
+            {idx === 6 ? (
+              <>
+                <textarea
+                  value={draft}
+                  onChange={(e) => write(e.target.value)}
+                  placeholder="빈칸에 들어갈 표현"
+                />
                 <button
-                  disabled={picked.includes(j)}
-                  key={j}
-                  onClick={() => (order ? pick([...picked, j]) : answer(v))}
+                  className="primary"
+                  disabled={!draft.trim()}
+                  onClick={() => answer(draft.trim())}
                 >
-                  {!order && <small>{j + 1}</small>}
-                  {v}
+                  원문과 비교
                 </button>
-              ))}
-            </div>
+              </>
+            ) : (
+              <div className={order ? "row" : "choices"}>
+                {options.map((v, j) => (
+                  <button
+                    disabled={picked.includes(j)}
+                    key={j}
+                    onClick={() => (order ? pick([...picked, j]) : answer(v))}
+                  >
+                    {!order && <small>{j + 1}</small>}
+                    {v}
+                  </button>
+                ))}
+              </div>
+            )}
             {order && (
               <>
                 <button onClick={() => pick([])}>다시 배열</button>

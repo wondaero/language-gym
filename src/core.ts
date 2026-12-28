@@ -31,16 +31,20 @@ export type Entry = {
   t: number;
   sec: number;
   ok: boolean;
+  practice?: boolean;
+  choice?: number;
   cpm: number;
   session: number;
   q: number;
 };
 export const self = (x: Entry) => x.a >= 4;
 export const sum = (xs: Entry[]) => xs.reduce((s, x) => s + x.sec, 0);
-export const rate = (xs: Entry[]) =>
-  xs.length
+export const rate = (entries: Entry[]) => {
+  const xs = entries.filter((x) => !x.practice);
+  return xs.length
     ? Math.round((xs.filter((x) => x.ok).length * 100) / xs.length)
     : null;
+};
 export const speed = (xs: Entry[]) => {
   const r = xs.filter((x) => x.l > 1 && x.cpm);
   return r.length
@@ -65,11 +69,12 @@ export function schedule(xs: Entry[]) {
         : 0),
   };
 }
-export function level(xs: Entry[]) {
+const track = (a: number) => (a === 2 || a === 3 ? a : 0);
+export function level(xs: Entry[], area = 0) {
   let l = 1,
     b: Entry[] = [];
   for (const x of xs)
-    if (!self(x) && x.l === l) {
+    if (!self(x) && !x.practice && track(x.a) === track(area) && x.l === l) {
       b.push(x);
       if (b.length === 5) {
         const p = rate(b)!;
@@ -80,7 +85,7 @@ export function level(xs: Entry[]) {
   return l;
 }
 export function weight(xs: Entry[], a: number) {
-  const r = xs.filter((x) => x.a === a).slice(-10);
+  const r = xs.filter((x) => x.a === a && !x.practice).slice(-10);
   return (
     (a === 3 || a === 4 ? 0.5 : 1) *
     (r.length >= 3 ? 1 + (100 - rate(r)!) / 100 : 1)
@@ -113,7 +118,8 @@ export function choose(
   }
   const recent = xs.slice(-5).map((x) => x.id),
     now = Date.now(),
-    target = fixed || level(xs);
+    target = fixed || level(xs, a);
+  const seenReading = new Set(xs.filter((x) => x.a < 2).map((x) => x.id));
   const score = (i: Item) => {
     const r = stats.get(i.id),
       last = r?.at(-1);
@@ -124,12 +130,14 @@ export function choose(
     if (recent.includes(i.id)) n += 1000;
     if (a === 0 && last && last.l > 1 && !last.ok && usual && last.cpm > usual)
       n -= 10;
-    if (!r || !last) return n;
-    if (schedule(r).due > now) return n + 200;
+    if (!r || !last) return n + (a < 2 && seenReading.has(i.id) ? 10 : 0);
+    if (last.practice) return n + (last.t + 86400000 > now ? 200 : 5);
+    const graded = r.filter((x) => !x.practice);
+    if (schedule(graded).due > now) return n + 200;
     return (
       n +
       (xs.length % 3 === 2 ? 60 : last.ok ? -20 : -80) +
-      rate(r)! / 10 -
+      rate(graded)! / 10 -
       Math.min(8, last.sec / 10)
     );
   };
@@ -137,9 +145,14 @@ export function choose(
     .filter((i) => !fixed || i.level === fixed)
     .map((i) => ({ i, n: score(i) }))
     .sort((x, y) => x.n - y.n)[0].i;
-  return {
-    item,
-    a,
-    q: stats.get(item.id)?.at(-1)?.q ?? xs.filter((x) => x.a === a).length % 4,
-  };
+  const previous = stats.get(item.id)?.at(-1);
+  const cycle = a === 2 ? [0, 1, 3, 2] : a === 3 ? [0, 1, 2] : [0];
+  const initial = cycle[xs.filter((x) => x.a === a).length % cycle.length];
+  const q =
+    previous && cycle.includes(previous.q)
+      ? previous.ok || previous.practice
+        ? cycle[(cycle.indexOf(previous.q) + 1) % cycle.length]
+        : previous.q
+      : initial;
+  return { item, a, q };
 }

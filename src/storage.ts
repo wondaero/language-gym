@@ -1,7 +1,8 @@
 import { areas, type Entry, type Item } from "./core.ts";
-export const assessmentVersion = 3;
+export const assessmentVersion = 4;
 export const defaults = {
   assessmentVersion,
+  earlier: { pre: [] as Entry[], post: [] as Entry[] },
   previous: { pre: [] as Entry[], post: [] as Entry[] },
   mins: 15,
   size: 18,
@@ -35,6 +36,9 @@ export function validate(v: State, banks: Item[][]) {
       if (
         items.get(x.id)?.level !== x.l ||
         !items.has(x.id) ||
+        (x.practice !== undefined &&
+          (x.practice !== true || x.a !== 3 || ![0, 1].includes(x.q))) ||
+        (x.choice !== undefined && ![0, 1, 2, 3].includes(x.choice)) ||
         !Number.isInteger(x.a) ||
         !areas[x.a] ||
         typeof x.ok !== "boolean" ||
@@ -51,11 +55,20 @@ export function validate(v: State, banks: Item[][]) {
         throw Error("문항 오류");
     });
   }
-  if (v.assessmentVersion === undefined) {
+  if (v.assessmentVersion === 3 || v.assessmentVersion === undefined) {
     // Preserve prior answers separately. Their distractors made scores incomparable.
+    if (
+      v.assessmentVersion === 3 &&
+      (!Array.isArray(v.previous?.pre) || !Array.isArray(v.previous?.post))
+    )
+      throw Error("이전 평가 형식 오류");
     return {
       ...v,
+      history: v.history.map((x) =>
+        x.a === 3 && x.q % 3 !== 2 ? { ...x, q: x.q % 3, practice: true } : x,
+      ),
       assessmentVersion,
+      earlier: v.assessmentVersion === 3 ? v.previous : defaults.earlier,
       previous: { pre: v.pre, post: v.post },
       pre: [],
       post: [],
@@ -64,6 +77,9 @@ export function validate(v: State, banks: Item[][]) {
   if (v.assessmentVersion !== assessmentVersion)
     throw Error("지원하지 않는 평가 버전");
   if (
+    !v.earlier ||
+    !Array.isArray(v.earlier.pre) ||
+    !Array.isArray(v.earlier.post) ||
     !v.previous ||
     !Array.isArray(v.previous.pre) ||
     !Array.isArray(v.previous.post)

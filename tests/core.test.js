@@ -22,10 +22,11 @@ test("500 unique texts, split, references and choices", () => {
       );
       assert(i.text.includes(i.word));
       const qs = bank.questions[i.id];
-      assert.equal(qs.length, 8);
+      assert.equal(qs.length, i.level >= 4 && i.set === "train" ? 9 : 8);
       qs.forEach((q, n) => {
         assert(q.answer && q.why && q.prompt);
         if (n === 5) assert.equal(q.other.join(" "), i.text);
+        else if (n === 6) assert.equal(q.other.length, 0);
         else assert.equal(new Set([...q.other, q.answer]).size, 4);
       });
     }
@@ -126,10 +127,7 @@ test("reading choices are independent and grammar is tied to each passage", () =
             [i.word, q[1].answer, q[2].answer].includes(x),
           ),
         );
-      assert.equal(
-        q[7].prompt.split("\n")[1].replace("( )", q[7].answer),
-        i.text,
-      );
+      assert.equal(q[7].prompt.split("\n")[1], i.text);
       grammar.add(q[7].prompt);
     }
   assert.equal(grammar.size, 500);
@@ -138,4 +136,92 @@ test("reading choices are independent and grammar is tied to each passage", () =
     new Set(train.items.filter((i) => i.level === 1).map((i) => i.word)).size >=
       40,
   );
+});
+import { rate } from "../src/core.ts";
+test("reading, vocabulary and grammar have independent levels", () => {
+  const strong = rows.map((x) => ({ ...x, a: 2 }));
+  const weak = rows.map((x) => ({ ...x, a: 1, ok: false }));
+  const mixed = [
+    ...strong,
+    ...weak,
+    ...rows.map((x) => ({ ...x, a: 3, q: 2 })),
+  ];
+  assert.equal(level(mixed, 0), 1);
+  assert.equal(level(mixed, 1), 1);
+  assert.equal(level(mixed, 2), 2);
+  assert.equal(level(mixed, 3), 2);
+  assert.equal(level(mixed, 5), 1);
+  assert.equal(choose(train.items, strong, [1], 2, 0).item.level, 1);
+  assert.equal(choose(train.items, strong, [2], 2, 0).item.level, 2);
+  const practice = rows.map((x) => ({ ...x, a: 3, practice: true }));
+  assert.equal(level(practice, 3), 1);
+  assert.equal(rate(practice), null);
+  assert.equal(rate([...practice, { ...entry, ok: false }]), 0);
+  assert.equal(weight(practice, 3), weight([], 3));
+});
+test("failed vocabulary repeats, successful vocabulary rotates, practice advances", () => {
+  const next = (a, q, ok, practice = false) =>
+    choose([train.items[0]], [{ ...entry, a, q, ok, practice }], [a], 2, 1).q;
+  for (const [q, n] of [1, 3, 0, 2].entries()) {
+    assert.equal(next(2, q, true), n);
+    assert.equal(next(2, q, false), q);
+  }
+  assert.equal(next(3, 0, false, true), 1);
+  assert.equal(next(3, 1, false, true), 2);
+  assert.equal(next(3, 2, false), 2);
+});
+test("v3 and earlier assessments stay archived independently", () => {
+  const items = banks.map((b) => b.items);
+  const row = { ...entry, id: pre.items[0].id, cpm: 0 };
+  const old = {
+    ...defaults,
+    assessmentVersion: 3,
+    history: [{ ...entry, a: 3, q: 3, cpm: 0 }],
+    pre: [row],
+    previous: { pre: [{ ...row, t: 1 }], post: [] },
+  };
+  const state = validate(old, items);
+  assert.equal(state.assessmentVersion, 4);
+  assert.deepEqual(state.pre, []);
+  assert.deepEqual(state.previous.pre, [row]);
+  assert.deepEqual(state.earlier, old.previous);
+  assert.equal(rate(state.history), null);
+  assert.deepEqual(validate(state, items), state);
+});
+test("context, final blank, balanced comparisons and separate high-level questions", () => {
+  for (const b of banks) {
+    let comparison = 0;
+    for (const i of b.items) {
+      const q = b.questions[i.id];
+      assert.equal(
+        q[6].prompt.split("\n")[1].replace("____", q[6].answer),
+        i.text,
+        i.id,
+      );
+      if (i.level !== 4) assert(i.text.endsWith(" " + q[6].answer), i.id);
+      else assert(q[5].other.length >= 5 && q[5].other.length <= 7);
+      if (i.level === 3 && q[0].prompt.startsWith("두 ")) comparison++;
+      if (i.level >= 4 && b === train) {
+        assert.notEqual(q[0].answer, q[8].answer);
+        assert(!q[8].other.includes(q[0].answer));
+      }
+      if (q[3].prompt.includes("대조")) {
+        const suffix =
+          (i.word.charCodeAt(i.word.length - 1) - 44032) % 28 ? "과" : "와";
+        assert(q[3].prompt.includes("’" + suffix + " 대조"));
+      }
+      if (i.word.endsWith("다"))
+        assert(q[4].other.every((x) => x.endsWith("다")));
+    }
+    assert.equal(comparison, b === train ? 30 : 2);
+  }
+  assert(
+    train.questions["train-81-0"][5].accepted.includes(
+      "우산을 미리 가방에 넣었다.",
+    ),
+  );
+  assert(!train.questions["train-3-3"][3].other.includes("새로운"));
+  assert(!train.questions["train-79-3"][3].other.includes("커다란"));
+  for (const id of ["train-69-1", "train-81-4"])
+    assert(!train.questions[id][3].prompt.includes("대조"));
 });
