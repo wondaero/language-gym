@@ -42,7 +42,7 @@ export const rate = (xs: Entry[]) =>
     ? Math.round((xs.filter((x) => x.ok).length * 100) / xs.length)
     : null;
 export const speed = (xs: Entry[]) => {
-  const r = xs.filter((x) => x.cpm);
+  const r = xs.filter((x) => x.l > 1 && x.cpm);
   return r.length
     ? Math.round(r.reduce((n, x) => n + x.cpm, 0) / r.length)
     : null;
@@ -97,7 +97,9 @@ export function choose(
   const load = (a: number) =>
     sum(current.filter((x) => x.a === a)) / weight(xs, a);
   // Prioritize incomprehension at high reading speeds, never reward speed alone.
-  const reading = xs.filter((x) => x.a === 0 && x.ok && x.cpm).slice(-15);
+  const reading = xs
+    .filter((x) => x.l > 1 && x.a === 0 && x.ok && x.cpm)
+    .slice(-15);
   const usual = speed(reading);
   const a = enabled.slice().sort((i, j) => load(i) - load(j))[0];
   const stats = new Map<string, Entry[]>(),
@@ -120,7 +122,8 @@ export function choose(
       Math.abs(i.level - target) * 12 +
       Math.random();
     if (recent.includes(i.id)) n += 1000;
-    if (a === 0 && last && !last.ok && usual && last.cpm > usual) n -= 10;
+    if (a === 0 && last && last.l > 1 && !last.ok && usual && last.cpm > usual)
+      n -= 10;
     if (!r || !last) return n;
     if (schedule(r).due > now) return n + 200;
     return (

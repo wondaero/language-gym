@@ -13,7 +13,13 @@ function shuffle(xs: string[], order: boolean) {
     arr.push(arr.shift()!);
   return arr;
 }
-export function Speak({ done }: { done: () => void }) {
+export function Speak({
+  done,
+  short = false,
+}: {
+  done: () => void;
+  short?: boolean;
+}) {
   const [pending, setPending] = useState(false);
   const [length, setLength] = useState(30),
     [start, setStart] = useState(0),
@@ -80,8 +86,16 @@ export function Speak({ done }: { done: () => void }) {
   }
   return (
     <>
-      <h2>방금 읽은 내용을 내 말로 설명하세요</h2>
-      <p>결론 → 근거 → 사례 → 마무리</p>
+      <h2>
+        {short
+          ? "읽은 내용을 말하고 그 뒤에 일어날 일을 상상해 보세요"
+          : "방금 읽은 내용을 내 말로 설명하세요"}
+      </h2>
+      <p>
+        {short
+          ? "원문 내용 → 내가 상상한 다음 장면 → 그렇게 생각한 이유"
+          : "결론 → 근거 → 사례 → 마무리"}
+      </p>
       {start ? (
         <h1>{clock(left)}</h1>
       ) : (
@@ -190,9 +204,16 @@ export function Quiz({
       sec: Math.min(300, Math.max(1, Math.round((Date.now() - start) / 1000))),
     });
   }
+  const summarize = i.level >= 4 || qs[0].prompt.includes("두 상황");
   const show =
     phase === "read" ||
-    (a !== 0 && a !== 5 && idx !== 4 && idx !== 5 && idx !== 6);
+    (a !== 0 &&
+      a !== 5 &&
+      (idx !== 3 || question.prompt.includes("대조")) &&
+      idx !== 4 &&
+      idx !== 5 &&
+      idx !== 6 &&
+      idx !== 7);
   return (
     <main className="narrow">
       <div className="between">
@@ -209,18 +230,7 @@ export function Quiz({
           </b>
           <small>{clock((now - start) / 1000)}</small>
         </div>
-        {show && (
-          <p className="passage">
-            {a === 4 && q === 1
-              ? "제가 여기서 말씀드리고자 하는 내용은 다음과 같습니다. " +
-                i.text
-              : a === 4 && q === 2
-                ? "그때 그런 일이 있었다. (상황 자료) " + i.text
-                : a === 4 && q === 3
-                  ? "있잖아요, 상황은 이래요. " + i.text
-                  : i.text}
-          </p>
-        )}
+        {show && <p className="passage">{i.text}</p>}
         {phase === "read" ? (
           <button
             className="primary"
@@ -249,12 +259,19 @@ export function Quiz({
                 ? "자기 평가를 기록했어요"
                 : result
                   ? "정답이에요"
-                  : "한 번 더 살펴보세요"}
+                  : order
+                    ? "원문과 순서가 달라요"
+                    : "한 번 더 살펴보세요"}
             </h2>
-            {a < 4 && <p>{question.why}</p>}
+            {order && !result && (
+              <p>
+                원문 순서를 기억하는 문제예요. 다른 어순도 자연스러울 수 있어요.
+              </p>
+            )}
+            {a < 4 && <p style={{ whiteSpace: "pre-line" }}>{question.why}</p>}
             {a === 0 && (
               <p>
-                {cpm}자/분 ·{" "}
+                {i.level === 1 ? "짧은 글 · 속도 집계 제외" : cpm + "자/분"} ·{" "}
                 {result
                   ? "내용 이해 성공"
                   : "속도보다 정확한 이해에 집중하세요"}
@@ -269,18 +286,17 @@ export function Quiz({
             {a === 4 && (
               <>
                 <p>{draft}</p>
-                <b>모범 표현</b>
-                <p>
-                  {q === 3 ? "상황 보고 · " : ""}
-                  {i.model}
-                </p>
+                <b>{summarize ? "요약 예시" : "바꿔 쓴 예시"}</b>
+                <p>{i.model}</p>
               </>
             )}
             <h2>자기 평가</h2>
             <p>
               핵심 의미가 분명하고{" "}
               {a === 5
-                ? "근거와 사례를 순서대로 전달했나요?"
+                ? i.level <= 3
+                  ? "원문과 상상한 내용을 구분해 말했나요?"
+                  : "근거와 사례를 순서대로 전달했나요?"
                 : "군더더기 없이 자연스러운가요?"}
             </p>
             <div className="row">
@@ -291,18 +307,13 @@ export function Quiz({
             </div>
           </>
         ) : a === 5 ? (
-          <Speak done={() => set("compare")} />
+          <Speak short={i.level <= 3} done={() => set("compare")} />
         ) : a === 4 ? (
           <>
             <h2>
-              {
-                [
-                  "같은 뜻을 다른 말로 써 보세요",
-                  "간결하게 줄여 보세요",
-                  "상황 자료로 모호한 말을 구체화하세요",
-                  "업무 보고에 맞게 바꿔 보세요",
-                ][q]
-              }
+              {summarize
+                ? "핵심 내용을 한 문장으로 요약하세요"
+                : "뜻을 유지하며 다른 표현으로 바꿔 보세요"}
             </h2>
             <textarea
               value={draft}

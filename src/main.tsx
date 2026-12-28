@@ -138,10 +138,18 @@ function Report({ s }: { s: State }) {
       </article>
       <article>
         <h2>4주 평가 비교</h2>
+        {s.previous.pre.length > 0 && (
+          <p>
+            이전 판의 기초 {s.previous.pre.length}개와 사후{" "}
+            {s.previous.post.length}개 응답은 백업에 따로 보관됩니다. 같은
+            지문을 전에 읽었다면 기억이 점수에 영향을 줄 수 있습니다.
+          </p>
+        )}
         <p>
-          학습에 쓰지 않은 두 세트를 비교합니다. 속도는 공백을 제외한 글자 수로
-          계산하며 이해도와 함께 해석하세요. 전후 차이만으로 학습 효과를 입증할
-          수 없습니다.
+          학습에 쓰지 않은 두 세트를 비교합니다. 단계당 5문항이므로 한
+          문항으로도 정답률이 20%p 달라집니다. 1단계 짧은 글은 속도 평균에서
+          제외합니다. 속도는 공백을 제외한 글자 수로 계산하며 이해도와 함께
+          해석하세요. 전후 차이만으로 학습 효과를 입증할 수 없습니다.
         </p>
         {[s.pre, s.post].map((v, i) => (
           <section key={i}>
@@ -370,6 +378,12 @@ function App() {
                     <ChevronRight />
                   </button>
                 )}
+                {baseline && s.previous.pre.length > 0 && (
+                  <article>
+                    독해 보기와 속도 집계 기준이 바뀌어 기초 평가를 다시
+                    진행합니다. 이전 평가 응답과 학습 기록은 보존됩니다.
+                  </article>
+                )}
                 <section className="hero">
                   <div className="label">
                     <Timer />
@@ -529,9 +543,13 @@ function App() {
                             const v = JSON.parse(
                               await e.target.files![0].text(),
                             );
-                            validate(v, [train.items, pre.items, post.items]);
+                            const restored = validate(v, [
+                              train.items,
+                              pre.items,
+                              post.items,
+                            ]);
                             if (confirm("현재 기록을 백업으로 교체할까요?"))
-                              patch(v);
+                              patch(restored);
                           } catch {
                             alert("백업을 읽을 수 없습니다.");
                           }
@@ -541,7 +559,12 @@ function App() {
                     <button
                       onClick={() => {
                         if (confirm("학습과 평가 기록을 모두 삭제할까요?"))
-                          patch({ history: [], pre: [], post: [] });
+                          patch({
+                            history: [],
+                            pre: [],
+                            post: [],
+                            previous: defaults.previous,
+                          });
                       }}
                     >
                       기록 초기화

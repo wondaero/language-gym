@@ -1,5 +1,8 @@
 import { areas, type Entry, type Item } from "./core.ts";
+export const assessmentVersion = 3;
 export const defaults = {
+  assessmentVersion,
+  previous: { pre: [] as Entry[], post: [] as Entry[] },
   mins: 15,
   size: 18,
   dark: false,
@@ -48,5 +51,23 @@ export function validate(v: State, banks: Item[][]) {
         throw Error("문항 오류");
     });
   }
+  if (v.assessmentVersion === undefined) {
+    // Preserve prior answers separately. Their distractors made scores incomparable.
+    return {
+      ...v,
+      assessmentVersion,
+      previous: { pre: v.pre, post: v.post },
+      pre: [],
+      post: [],
+    };
+  }
+  if (v.assessmentVersion !== assessmentVersion)
+    throw Error("지원하지 않는 평가 버전");
+  if (
+    !v.previous ||
+    !Array.isArray(v.previous.pre) ||
+    !Array.isArray(v.previous.post)
+  )
+    throw Error("이전 평가 형식 오류");
   return v;
 }
