@@ -1,3 +1,5 @@
+import { Recall, ReadingReport } from "./Review.tsx";
+import { reviewCards } from "./review.ts";
 import { Bible } from "./Bible";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -140,6 +142,7 @@ function Report({ s }: { s: State }) {
           </div>
         ))}
       </article>
+      <ReadingReport history={h} />
       <article>
         <h2>4주 독해 평가 비교</h2>
         {s.previous.pre.length + s.earlier.pre.length + s.oldest.pre.length >
@@ -480,6 +483,7 @@ function App() {
                     {title}
                   </button>
                 </article>
+                {!baseline && <Recall cards={reviewCards(h, train)} />}
                 {list}
               </>
             ) : page === 2 ? (

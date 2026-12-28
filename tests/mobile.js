@@ -39,7 +39,20 @@ try {
   await click("오늘의 훈련 시작");
   for (let i = 0; i < 6; i++) {
     if (i === 0) await click("다 읽었어요");
-    if (i < 3) await p.locator(".choices button").first().click();
+    if (i === 1) {
+      const wrong = await p.evaluate(async () => {
+        const b = await (await fetch("/train.json")).json();
+        const item = b.items.find(
+          (x) => x.text === document.querySelector(".passage").textContent,
+        );
+        return b.questions[item.id][0].other[0];
+      });
+      await p
+        .locator(".choices button")
+        .filter({ hasText: wrong })
+        .first()
+        .click();
+    } else if (i < 3) await p.locator(".choices button").first().click();
     if (i === 3) {
       await click("문장 연습 시작");
       const buttons = p.locator(".row:not(.passage) button");
@@ -75,6 +88,21 @@ try {
   await click("다크 모드 켜기");
   await ctx.setOffline(true);
   await p.reload();
+  await click("성장 리포트");
+  assert.equal(await p.locator(".readingSplit tbody tr").count(), 6);
+  const before = await state();
+  await click("훈련실");
+  await p.getByText("오답 카드 시작").click();
+  const count = await p.locator(".recall progress").evaluate((el) => el.max);
+  for (let j = 0; j < count; j++) {
+    await click("답안 확인");
+    await click(j ? "떠올렸어요" : "다시 볼게요");
+  }
+  await click("다시 볼 카드만 연습");
+  await click("답안 확인");
+  await click("떠올렸어요");
+  await click("카드 닫기");
+  assert.deepEqual(await state(), before);
   await click("성장 리포트");
   assert.equal((await state()).history.length, 6);
   assert.equal(

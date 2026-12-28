@@ -1,3 +1,4 @@
+import { questionIndex } from "./review.ts";
 import { useState, useEffect, useRef } from "react";
 import { areas, type Item, type Entry, type Question } from "./core.ts";
 import { Mic, ArrowRight, X } from "lucide-react";
@@ -175,7 +176,7 @@ export function Quiz({
     [draft, write] = useState(""),
     [picked, pick] = useState<number[]>([]),
     [result, mark] = useState<boolean | null>(null);
-  const idx = [qs[8] ? 8 : 0, 0, 1 + q, 5 + (q % 3), 0, 0][a],
+  const idx = questionIndex(a, q, qs),
     question = qs[idx],
     order = idx === 5,
     practice = order || idx === 6;

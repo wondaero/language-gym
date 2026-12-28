@@ -288,3 +288,32 @@ test("both assessment sets limit longest-answer clues, including ties", () => {
     assert(score <= 7);
   }
 });
+import { reviewCards, readingSplit } from "../src/review.ts";
+test("recall is limited to unresolved training questions and separates detail from summary", () => {
+  const miss = { ...entry, ok: false };
+  const vocab = { ...miss, a: 2, q: 1 };
+  const extra = { ...miss, id: train.items[4].id, l: 5 };
+  const history = [
+    miss,
+    vocab,
+    { ...miss, a: 1, ok: true },
+    extra,
+    { ...extra, a: 1 },
+    { ...miss, a: 5 },
+    { ...miss, id: pre.items[0].id },
+  ];
+  assert.deepEqual(
+    reviewCards(history, train).map((c) => c.idx),
+    [0, 8, 2],
+  );
+  assert.equal(reviewCards([{ ...miss, id: pre.items[0].id }], pre).length, 0);
+  assert.equal(reviewCards([vocab, { ...vocab, ok: true }], train).length, 0);
+});
+test("reading split counts first exposure across all training areas", () => {
+  const second = { ...entry, a: 1 };
+  const other = { ...entry, id: "b" };
+  assert.deepEqual(readingSplit([entry, second, { ...other, a: 2 }, other]), {
+    fresh: [entry],
+    again: [second, other],
+  });
+});
